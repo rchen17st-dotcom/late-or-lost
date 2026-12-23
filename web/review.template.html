@@ -1,0 +1,538 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; script-src-attr 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Late or Lost? | LiDAR timing inspector</title>
+<style>
+* {box-sizing:border-box}
+:root {--ink:#102843;--sub:#486076;--line:#d4deea;--blue:#304bc9;--sea:#52e2ca;--old:#ffb665;
+  font:16px/1.5 "Avenir Next",system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);background:#f3f6fa}
+body,h1,h2,h3,p,dl,dd,figure {margin:0}
+button,select,input {font:inherit;color:inherit;min-width:0}
+button,select,summary {cursor:pointer}
+button,select,input {border:1px solid #bacadb;border-radius:7px;background:white;padding:7px 12px;font-weight:600;font-size:14px}
+button:hover,select:hover {border-color:var(--blue);color:var(--blue)}
+button:disabled {opacity:.45;cursor:default}
+:focus-visible {outline:3px solid #bd4916;outline-offset:3px}
+a {color:var(--blue);text-underline-offset:3px}
+svg {display:block}
+main,header {max-width:1248px;margin:auto;padding-inline:32px}
+header,.flex,.brand,.file,.legend,.move,.choice,.jump {display:flex;align-items:center;gap:12px}
+header,.flex,.jump {justify-content:space-between}
+header {padding-block:20px;border-bottom:1px solid var(--line)}
+.brand {font-size:19px;letter-spacing:-.5px;font-weight:700;line-height:1.15}
+.file {color:var(--sub);font-size:14px}
+#open {background:var(--blue);border-color:transparent;color:white;display:flex;align-items:center;gap:9px;padding:9px 15px}
+#open:hover {background:#213598}
+#issue {background:#fff1e6;color:#8d3311;padding:12px;margin-top:16px;border-left:4px solid}
+#issue:empty {display:none}
+.intro {display:grid;grid-template-columns:1fr 1.08fr;align-items:center;gap:32px;padding-block:27px}
+h1 {font-size:clamp(40px,4.6vw,63px);line-height:1.1;letter-spacing:-.043em;margin-bottom:9px}
+p {color:var(--sub)}
+.intro p {max-width:53ch}
+.compare {background:white;border:1px solid var(--line);border-radius:12px;padding:12px 15px 15px}
+.compare h2 {font-size:15px;letter-spacing:0;margin-bottom:9px}
+.choice {gap:6px}
+.choice button {text-align:left;flex:1;padding:10px 13px;border-color:transparent;position:relative;background:#f1f5fa}
+.choice button[aria-pressed=true] {background:#edf0ff;border-color:var(--blue);color:#203aa7;box-shadow:inset 0 0 0 1px var(--blue)}
+.choice button:hover {border-color:var(--blue)}
+.choice b {display:block;font-size:30px;letter-spacing:-1px;line-height:1.15}
+.choice em {display:block;width:100%;height:5px;background:#d4deea;margin-top:8px;border-radius:3px}
+.choice i {display:block;background:var(--blue);height:100%;border-radius:3px}
+.choice button[aria-pressed=true]::after {content:"✓";position:absolute;right:10px;top:8px}
+h2 {font-size:23px;letter-spacing:-.04em;line-height:1.25}
+h3 {font-size:17px;line-height:1.3;letter-spacing:-.015em}
+.bar {margin-bottom:11px;flex-wrap:wrap}
+#source {font-weight:650;font-size:14px;color:var(--blue)}
+.bar p {font-size:15px;margin-top:3px}
+.instrument {display:grid;grid-template-columns:minmax(0,1fr) 340px;border-radius:14px;background:white;box-shadow:0 3px 14px #1028430b,0 0 0 1px var(--line)}
+figure {background:var(--ink);color:white;border-radius:14px 0 0 14px;padding:19px 24px 16px;display:flex;flex-direction:column;justify-content:center}
+figcaption,.legend,.jump {font-size:13px;color:#c4d4e6}
+.legend {gap:16px;flex-wrap:wrap;line-height:1.3}
+.legend span {display:flex;align-items:center;gap:7px}
+.legend i {display:block;width:18px;height:9px;border-radius:2px}
+.legend .diamond {width:10px;height:10px}
+.diamond {width:11px;height:11px;background:#fff;transform:translateX(-50%) rotate(45deg);box-shadow:0 0 0 2px var(--ink)}
+.late {color:var(--old)}
+.new {background:var(--sea)}
+.old {background:repeating-linear-gradient(115deg,#bd7941 0px 2px,var(--old) 2px 5px)}
+#plot {--l:66px;--r:77px;position:relative;margin:12px 0}
+#plot.long {--l:80px}
+.axis {position:relative;height:26px;margin:0 var(--r) 0 var(--l);font-size:12px;color:#bdcfe2}
+.axis span {position:absolute;transform:translateX(-50%);white-space:nowrap}
+.axis .unit {left:calc(6px - var(--l));transform:none}
+.ticks,.track {position:absolute;left:var(--l);right:var(--r);top:0;bottom:0}
+.ticks {top:26px;pointer-events:none}
+.ticks div {position:absolute;height:100%;border-left:1px dashed #ffffff2d}
+.row {color:#dceaf7;display:flex;position:relative;align-items:center;gap:4px;width:100%;height:36px;background:transparent;border:0;border-radius:0;border-top:1px solid #ffffff12;padding:0 5px;font-size:13px;font-weight:500}
+.row:last-child {border-bottom:1px solid #ffffff12}
+.row:hover,.row:focus-visible {background:#284462;color:white;border-color:transparent}
+.row[aria-pressed=true] {background:#335172;color:white;box-shadow:inset 3px 0 var(--sea);border-radius:4px;font-weight:700}
+.row i {position:absolute;display:block;top:50%}
+.row .diamond {margin-top:-5.5px}
+.row .range {height:14px;margin-top:-7px;border-radius:2px;min-width:2px}
+.row .late {font-size:15px;font-weight:700}
+.row .back {background:var(--old)}
+.axis .count {right:calc(4px - var(--r));transform:none}
+.row .retreat {height:2px;background:var(--old);min-width:1px;transform:translateY(-1px);box-shadow:0 0 0 1px var(--ink)}
+.row .retreat:after {content:"";position:absolute;right:0;top:-13px;border-right:2px solid var(--old);height:28px}
+.row .end {margin-left:auto;color:var(--sea);font-size:13px}
+.row .end.risk {color:var(--old);font-weight:700}
+.jump {gap:6px;flex-wrap:wrap}
+.jump button,.jump input {background:#213e5c;border-color:#58728c;color:white;padding:6px 9px;font-size:13px}
+.jump input {width:90px}
+.jump button:hover {border-color:var(--sea)}
+figure :focus-visible {outline-color:var(--old)}
+.detail {padding:21px 23px;min-width:0;align-self:center}
+.move {gap:5px}
+.move button {font-size:20px;line-height:1;padding:6px 10px}
+#status {font-size:15px;font-weight:600;margin:10px 0 14px;color:#23517a}
+#status.warn {color:#a13e10}
+#newPoints {font-size:14px;color:var(--sub);margin-bottom:6px}
+#newPoints b {font-size:29px;letter-spacing:-.05em;color:var(--ink);line-height:1.2}
+.meter {height:8px;border-radius:3px;background:#e1e8ef;margin-bottom:19px;overflow:hidden}
+.meter div {background:#128679;height:100%}
+dl div {display:flex;gap:10px;justify-content:space-between;align-items:baseline;padding:5px 0;border-top:1px solid #e3e9f1;font-size:14px;flex-wrap:wrap}
+dt {color:var(--sub)}
+dd {font-weight:600;overflow-wrap:anywhere}
+#basis {margin-top:10px;font-size:13px}
+.notes {display:grid;grid-template-columns:1.35fr 1fr;gap:35px;margin:22px 0;font-size:15px}
+.notes p {margin-top:6px}
+details {padding:15px 0;border-top:1px solid var(--line)}
+summary {font-weight:650}
+summary:hover {color:var(--blue)}
+details p,details h3,details dl,pre {margin-top:12px;max-width:78ch}
+code,pre {font-size:14px;overflow-wrap:anywhere;white-space:pre-wrap}
+pre {background:white;padding:13px}
+#records {display:flex;flex-wrap:wrap;gap:16px;margin-top:10px}
+#proof dl div {display:block}
+footer {padding:22px 0 40px;font-size:13px;color:var(--sub)}
+@media(max-width:980px) {
+  .intro {gap:18px}
+  .instrument {grid-template-columns:minmax(0,1fr) 285px}
+  .detail,figure {padding:15px}
+  .choice button {padding:8px}
+  .choice button[aria-pressed=true]::after {right:5px;top:5px}
+  .legend {gap:9px}
+  main,header {padding-inline:18px}
+}
+@media(max-width:800px) {
+  .instrument,.intro,.notes {grid-template-columns:minmax(0,1fr)}
+  .notes {gap:14px}
+  figure {border-radius:14px 14px 0 0}
+  .intro {padding-block:18px;gap:14px}
+  .intro p {max-width:unset}
+  .file span {display:none}
+  .bar {gap:8px}
+  .compare {padding:10px}
+  .detail {padding:18px}
+  .choice b {font-size:26px}
+  .row {height:35px}
+  header {padding-block:13px}
+  .brand {font-size:16px;gap:7px}
+  #open {font-size:13px;padding:8px;gap:5px}
+  .bar h2 {font-size:21px}
+  .bar p,.intro p {font-size:14px}
+  .bar select {width:100%}
+  .legend {font-size:12px}
+  #plot {--l:45px;--r:58px}
+  #plot.long {--l:74px}
+}
+@media(max-width:460px) {
+  main,header {padding-inline:12px}
+  figure {padding:13px 10px}
+  .brand svg {width:26px}
+  .choice button {padding:6px;font-size:13px}
+  .axis {font-size:11px}
+  .compare h2 {font-size:14px}
+  .row {font-size:12px}
+  #open svg {display:none}
+  #open {white-space:nowrap}
+  .legend {display:grid;grid-template-columns:auto 1fr;column-gap:14px;margin-left:4px}
+  .legend .diamond {margin-left:4px}
+  .legend b {padding-left:3px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none" stroke="#304bc9" stroke-width="4" stroke-linecap="round">
+      <path d="M3 18A15 15 0 1 0 18 3M10 18a8 8 0 1 0 8-8"/><path d="M18 18 6 6" stroke="#128679"/>
+    </svg>LiDAR timing inspector
+  </div>
+  <div class="file"><span>Offline · No uploads</span>
+    <button id="open" aria-describedby="format">
+      <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.6"><path d="M2 6V3h6l2 2h8v11H2V6ZM2 8h16"/></svg>
+      Open trace JSON
+    </button>
+    <input id="file" autocomplete="off" type="file" accept=".json,application/json" hidden>
+  </div>
+</header>
+<main>
+<noscript>Enable JavaScript in a local browser to inspect a trace.</noscript>
+<p id="issue" role="alert"></p>
+<section class="intro">
+  <div><h1>Late or Lost?</h1>
+    <p>Three synthetic traces. The same eight headers. Two go backwards. How many newer returns would a strict filter drop?</p>
+  </div>
+  <div class="compare">
+    <h2 id="compare">Newer returns at risk out of 240 rejected</h2>
+    <div class="choice" role="group" aria-labelledby="compare"></div>
+  </div>
+</section>
+<section aria-labelledby="verdict">
+  <div class="bar flex">
+    <div aria-live="polite" aria-atomic="true">
+      <span id="source"></span>
+      <h2 id="verdict"></h2>
+      <p id="summary"></p>
+    </div>
+    <select id="cases" autocomplete="off" aria-label="Choose a synthetic example">
+      <optgroup label="Same eight headers">
+        <option value="fresh">Fresh returns</option><option value="older">Older ranges</option><option value="mixed">Mixed outcomes</option>
+      </optgroup>
+      <optgroup label="More examples">
+        <option value="plateau">Stalled point clock</option><option value="ordered">Advancing ranges</option><option value="single">Single cloud</option>
+      </optgroup>
+      <option value="local" hidden disabled>Local trace</option>
+    </select>
+  </div>
+  <div class="instrument">
+    <figure>
+      <figcaption class="legend">
+        <span><i class="diamond"></i>Header</span><span><b class="late">↓</b> Backwards</span>
+        <span><i class="old"></i>At or below prior max</span><span><i class="new"></i>New time range</span>
+      </figcaption>
+      <div id="plot" role="group" aria-label="Clouds in recording order. Use up and down arrows to select a row."></div>
+      <div class="jump">
+        <span id="window"></span>
+        <label id="goto" hidden>Go to <input id="jump" aria-label="Go to cloud number and press Enter" type="number" autocomplete="off" required min="1" step="1"></label>
+        <button id="event">Next warning ↓</button>
+      </div>
+    </figure>
+    <section class="detail" aria-labelledby="cloud">
+      <div class="flex"><h2 id="cloud"></h2>
+        <div class="move"><button id="prev" aria-label="Previous cloud">←</button><button id="next" aria-label="Next cloud">→</button></div>
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        <p id="status"></p>
+        <p id="newPoints"></p>
+        <div class="meter" aria-hidden="true"><div></div></div>
+        <dl id="data"></dl>
+      </div>
+      <p id="basis">Times in ms from the first recording timestamp.</p>
+    </section>
+  </div>
+</section>
+<div class="notes">
+  <section><h3>What a strict filter would do</h3><p id="impact"></p></section>
+  <section><h3>What the trace can tell you</h3><p>“Newer” means later than every preceding raw point, even in rejected clouds. Timing alone cannot establish packet loss, unique geometry or sensor health.</p></section>
+</div>
+<details open>
+  <summary id="guide"></summary>
+  <article></article>
+</details>
+<details>
+  <summary>How to read the plot</summary>
+  <p>Each row shows one cloud in recording order. Select a row or use the up and down arrows. The visible time scale adjusts to the current window. A Δ marks an offset from the origin shown below the plot. A diamond marks the header. A down arrow flags a backwards header and an equals sign flags a passing header with no point advance. The right column counts newer returns. Select the cloud for exact large counts. On a backwards row, the short vertical tick marks the earlier header maximum. The horizontal distance to that tick shows the retreat.</p>
+  <p>The bar spans minimum to maximum point time. Stripes indicate times at or below the prior point maximum. A solid extension shows where newer returns can occur. Bar lengths represent elapsed time, so check the selected cloud for exact counts. Overlaps and very short intervals may be too small to resolve.</p>
+  <p id="extras"></p>
+</details>
+<details id="proof">
+  <summary id="proofTitle"></summary>
+  <p id="proofText"></p>
+  <dl></dl>
+  <div id="records"></div>
+  <p>These links require the adjacent <code>proof/</code> directory. The identifiers above remain available in a standalone copy. After installing package dependencies, run <code>npm run verify</code> in the package root to check integrity. A valid receipt cannot certify a timing conclusion.</p>
+</details>
+<details>
+  <summary>Open a private trace</summary>
+  <p id="format">Choose a local late-or-lost/trace-1 JSON summary, up to 16 MiB and 100,000 clouds. The viewer reads it in memory with no upload or persistent storage. Switching to an example clears the local view.</p>
+  <p>Use safe integers in nanoseconds relative to the first recording timestamp. Keep receipt order. Use the same time base for header and point times. Include minimum and maximum point times, the return count and the number strictly beyond the previous raw point maximum. Check these values at the source. The viewer can test consistency only.</p>
+  <pre id="example"></pre>
+  <p>With the full package, see <code>docs/adapter.md</code> for ROS 2 SQLite input. To inspect a summary independently, run <code>node scripts/late.mjs inspect trace.json</code> in the package root.</p>
+</details>
+<footer>Late or Lost? · Apache-2.0 · Offline inspection</footer>
+</main>
+<script>
+'use strict'
+/*ENGINE*/
+const samples = /*CASES*/
+const guides = /*GUIDES*/
+
+const $ = selector => document.querySelector(selector)
+const el = (type, text, cls) => {
+  const item = document.createElement(type)
+  if (text !== undefined) item.textContent = text
+  if (cls) item.className = cls
+  return item
+}
+const fmt = value => value.toLocaleString('en-US')
+const ms = value => {
+  if (value === null) return '—'
+  const integer = BigInt(Math.abs(value))
+  const fraction = String(integer % 1000000n).padStart(6,'0').replace(/0+$/, '')
+  return (value < 0 ? '−' : '') + fmt(integer / 1000000n) + (fraction ? '.' + fraction : '')
+}
+function list(node, entries) {
+  node.replaceChildren()
+  for (const [term, value] of entries) {
+    const pair = el('div')
+    pair.append(el('dt',term),el('dd',value))
+    node.append(pair)
+  }
+}
+
+const names = {fresh:'Fresh',older:'Older',mixed:'Mixed',plateau:'Stalled',ordered:'Advancing',single:'Single cloud'}
+const comparison = ['fresh','older','mixed']
+const windowSize = 8
+let source, rows, result, current, start, alerts, request = 0
+const plot = $('#plot')
+for (const key of comparison) {
+  const counts = examine(samples[key]).counts
+  const button = el('button',names[key])
+  button.dataset.key = key
+  const rail = el('em')
+  const fill = el('i')
+  fill.style.width = (100 * counts.atRisk / counts.discarded) + '%'
+  rail.append(fill)
+  button.append(el('b',fmt(counts.atRisk)),rail)
+  button.setAttribute('aria-label', names[key] + ', ' + counts.regressed + ' backwards, ' + counts.atRisk + ' newer returns at risk')
+  button.onclick = () => selectSample(key)
+  $('.choice').append(button)
+}
+
+function guide(code) {
+  const entry = guides[code]
+  const local = source === 'local'
+  const article = $('article')
+  article.replaceChildren()
+  for (const block of entry.text.trim().split(/\n\s*\n/)) {
+    if (block.startsWith('# ')) $('#guide').textContent = 'Field guide · ' + block.slice(2)
+    else if (block.startsWith('**') && block.endsWith('**')) article.append(el('h3',block.slice(2,-2)))
+    else article.append(block.startsWith('## ') ? el('h3',block.slice(3)) : el('p',block))
+  }
+  $('#proofTitle').textContent = 'Knolo receipt preview for the ' + names[code].toLowerCase() + ' example'
+  $('#proofText').textContent = (local ? 'Your local trace has no receipt here. ' : '') +
+    'These embedded records refer to the shipped synthetic example and its handbook entry. This page does not verify them.'
+  list($('#proof dl'), [
+    ['Guide', 'handbook/' + code + '.md'], ['Image pin', entry.pin],
+    ['Receipt ID',entry.receiptId],['Bundle SHA-256',entry.bundleSha256],
+    ['Object ID',entry.objectId],['State root',entry.stateRoot]
+  ])
+  const links = $('#records')
+  links.replaceChildren()
+  for (const file of ['receipt.json','verify.json','cite.json']) {
+    const link = el('a',file)
+    link.href = 'proof/' + code + '/' + file
+    link.download = file
+    links.append(link)
+  }
+}
+
+function loadTrace(key, trace, report) {
+  const same = comparison.includes(key) && comparison.includes(source)
+  source = key
+  rows = trace.clouds
+  result = report
+  const c = result.counts
+  alerts = []
+  result.marks.forEach(({tag},i) => {
+    if (tag !== 'start' && tag !== 'pass') alerts.push(i)
+  })
+  current = same ? current : alerts[0] ?? 0
+  start = Math.max(0,Math.min(rows.length - windowSize, current - 3))
+  $('#cases').value = key
+  for (const button of $('.choice').children)
+    button.setAttribute('aria-pressed',String(button.dataset.key === key))
+  $('#source').textContent = key === 'local' ? 'Local trace · No uploads · No receipt' : 'Synthetic example · ' + names[key]
+  $('#verdict').textContent = result.title
+  $('#summary').textContent = fmt(c.clouds) + (c.clouds === 1 ? ' cloud' : ' clouds') + ' · ' +
+    fmt(c.regressed) + ' backwards · ' + fmt(c.atRisk) + ' newer ' + (c.atRisk === 1 ? 'return' : 'returns') + ' at risk'
+  $('#impact').textContent = 'Rejecting headers below the highest earlier header would discard ' + fmt(c.discarded) +
+    ' of ' + fmt(c.total) + ' returns. ' + (c.regressed ? fmt(c.withFresh) + ' of ' + fmt(c.regressed) +
+    (c.regressed === 1 ? ' rejected cloud extends the point clock.' : ' rejected clouds extend the point clock.') : c.clouds === 1 ? 'One cloud provides no comparison.' :
+    'Equal headers pass the filter.') + (c.noAdvance ? ' In ' + fmt(c.noAdvance) + ' accepted ' +
+    (c.noAdvance === 1 ? 'cloud' : 'clouds') + ', the point clock stalls.' : '')
+  $('#extras').textContent = 'Largest retreat in ms · ' + ms(c.maxRetreatNs) +
+    '  /  Headers equal to the previous maximum · ' + fmt(c.tiedHeaders) +
+    '  /  Accepted clouds with no point advance · ' + fmt(c.noAdvance)
+  $('#goto').hidden = rows.length <= windowSize
+  $('#jump').max = rows.length
+  $('#event').hidden = !alerts.length
+  plot.classList.toggle('long',rows.length >= 100)
+  $('#jump').value = current + 1
+  guide(report.code)
+  draw()
+}
+
+const labels = {
+  start:'First cloud · Baseline',
+  pass:'Header passes · Point time advances',
+  plateau:'Header passes · No time advance',
+  fresh:'Backwards · Newer points',
+  older:'Backwards · No time advance'
+}
+function details() {
+  const row = rows[current]
+  const mark = result.marks[current]
+  const backward = mark.tag === 'fresh' || mark.tag === 'older'
+  $('#cloud').textContent = 'Cloud ' + fmt(current + 1)
+  $('#status').textContent = backward ? 'Header retreats by ' + ms(mark.priorHeader - row.stampNs) + ' ms' : labels[mark.tag]
+  $('#status').classList.toggle('warn',backward || mark.tag === 'plateau')
+  $('#newPoints').replaceChildren(el('b',fmt(row.fresh)),' of ' + fmt(row.n) + ' returns ' +
+    (backward ? 'newer and at risk' : mark.tag === 'start' ? 'new by convention' : 'newer'))
+  $('.meter div').style.width = 100 * row.fresh / row.n + '%'
+  list($('#data'),[
+    ['Recording time',ms(row.rxNs)],['Header',ms(row.stampNs)],['Prior header max',ms(mark.priorHeader)],
+    ['Point minimum',ms(row.firstNs)],['Point maximum',ms(row.lastNs)],['Prior point max',ms(mark.priorPoint)]
+  ])
+  $('#prev').disabled = current === 0
+  $('#next').disabled = current === rows.length - 1
+  if (document.activeElement !== $('#jump') || $('#jump').valueAsNumber === current + 1) $('#jump').value = current + 1
+  $('#event').disabled = alerts.length === 1 && current === alerts[0]
+  $('#event').textContent = alerts.length && current >= alerts[alerts.length-1] ? 'First warning ↑' : 'Next warning ↓'
+}
+
+// Work in offsets from a window origin. Subtract before conversion to drawing units.
+// A small local span can sit near either safe integer boundary.
+function scale(indices) {
+  const times = []
+  for (const i of indices) {
+    const {stampNs,firstNs,lastNs} = rows[i]
+    times.push(stampNs,firstNs,lastNs)
+    const prior = result.marks[i].priorHeader
+    if (prior !== null && prior > stampNs) times.push(prior)
+  }
+  const lo = Math.min(...times)
+  const hi = Math.max(...times)
+  const span = hi - lo
+  if (!span) return {position:() => 50, ticks:[['0',50]], unit:'Δ ns', origin:lo}
+  const [factor,unit] = span >= 1e11 ? [1e9,'s'] : span >= 1e8 ? [1e6,'ms'] : span >= 1e5 ? [1e3,'µs'] : [1,'ns']
+  const width = Math.max(1,plot.clientWidth - (rows.length >= 100 ? 157 : 115))
+  const target = span / Math.max(2,Math.floor(width / 54))
+  const base = 10 ** Math.floor(Math.log10(target))
+  const step = Math.max(1,[1,2,5,10].map(v => v*base).find(v => v >= target) || base*10)
+  const offset = Math.max(Math.abs(lo),Math.abs(hi)) / step > 1000
+  const origin = offset ? lo : 0
+  const ticks = []
+  for (let t = Math.ceil((lo-origin) / step)*step; t <= hi-origin; t += step) {
+    const pos = 100 * (t - (lo-origin)) / span
+    ticks.push([String(Number((t / factor).toPrecision(7))),pos])
+  }
+  return {position:t => 100*(t-lo)/span, ticks, unit:(offset ? 'Δ ' : '') + unit, origin}
+}
+
+function draw() {
+  const focus = plot.contains(document.activeElement)
+  const indices = Array.from({length:Math.min(rows.length,windowSize)},(_,i) => i + start)
+  const {position,ticks,unit,origin} = scale(indices)
+  const axis = el('div',undefined,'axis')
+  const grid = el('div',undefined,'ticks')
+  grid.setAttribute('aria-hidden','true')
+  axis.append(el('span',unit,'unit'),el('span','Newer','count'))
+  for (const [label,x] of ticks) {
+    const number = el('span',label)
+    const line = el('div')
+    line.style.left = number.style.left = x + '%'
+    axis.append(number)
+    grid.append(line)
+  }
+  plot.replaceChildren(axis,grid)
+  for (const i of indices) {
+    const row = rows[i]
+    const {tag,priorHeader,priorPoint} = result.marks[i]
+    const backward = tag === 'fresh' || tag === 'older'
+    const button = el('button',String(i + 1).padStart(2,'0'),'row')
+    button.setAttribute('aria-label','Cloud ' + (i+1) + ', ' + labels[tag] + ', ' + row.fresh + ' of ' + row.n + ' newer')
+    button.setAttribute('aria-pressed',String(current === i))
+    button.tabIndex = current === i ? 0 : -1
+    if (backward || tag === 'plateau') button.append(el('span',backward ? '↓' : '=','late'))
+    const track = el('span',undefined,'track')
+    function glyph(cls,from,to) {
+      const mark = el('i',undefined,cls)
+      mark.style.left = position(from) + '%'
+      if (to !== undefined) mark.style.width = Math.max(0,position(to) - position(from)) + '%'
+      track.append(mark)
+    }
+    if (row.fresh < row.n) glyph('range old',row.firstNs,Math.min(priorPoint,row.lastNs))
+    if (row.fresh) glyph('range new',row.fresh === row.n ? row.firstNs : priorPoint,row.lastNs)
+    if (backward) glyph('retreat',row.stampNs,priorHeader)
+    glyph(backward ? 'diamond back' : 'diamond',row.stampNs)
+    button.append(track)
+    if (row.fresh < 100000) button.append(el('span',fmt(row.fresh),backward ? 'end risk' : 'end'))
+    else button.append(el('span','≥100k',backward ? 'end risk' : 'end'))
+    button.onclick = () => go(i,true)
+    plot.append(button)
+  }
+  $('#window').textContent = 'Recording order · ' + fmt(start+1) + '–' + fmt(start+indices.length) +
+     ' of ' + fmt(rows.length) + (unit.startsWith('Δ') ? ' · Δ from ' + ms(origin) + ' ms' : '')
+  details()
+  if (focus) plot.querySelector('[aria-pressed=true]').focus({preventScroll:true})
+}
+
+function go(i, focus = false) {
+  if (i < 0 || i >= rows.length || !Number.isInteger(i)) return
+  current = i
+  if (i < start || i >= start + windowSize) start = Math.max(0,Math.min(rows.length-windowSize, i-3))
+  draw()
+  if (focus) plot.querySelector('[aria-pressed=true]').focus()
+}
+plot.onkeydown = e => {
+  const targets = {ArrowDown:current+1,ArrowUp:current-1,Home:0,End:rows.length-1,PageDown:Math.min(rows.length-1,current+windowSize),PageUp:Math.max(0,current-windowSize)}
+  if (Object.hasOwn(targets,e.key)) {
+    e.preventDefault()
+    go(targets[e.key],true)
+  }
+}
+$('#prev').onclick = () => go(current-1)
+$('#next').onclick = () => go(current+1)
+$('#jump').onchange = event => {
+  if (event.target.reportValidity()) go(event.target.valueAsNumber-1)
+}
+$('#jump').onkeydown = e => {
+  if (e.key === 'Enter' && e.target.reportValidity()) go(e.target.valueAsNumber-1,true)
+}
+$('#event').onclick = () => go(alerts.find(i => i > current) ?? alerts[0])
+
+function selectSample(key) {
+  request++
+  $('#issue').textContent = ''
+  loadTrace(key,samples[key],examine(samples[key]))
+}
+$('#cases').onchange = event => selectSample(event.target.value)
+$('#open').onclick = () => $('#file').click()
+$('#file').onchange = async event => {
+  const file = event.target.files[0]
+  event.target.value = ''
+  if (!file) return
+  const ticket = ++request
+  $('#issue').textContent = ''
+  let message = 'Could not read this file. Choose a readable local JSON summary.'
+  try {
+    if (file.size > MAX_BYTES) {
+      message = 'File exceeds the 16 MiB limit.'
+      throw new Error()
+    }
+    const raw = await file.text()
+    if (ticket !== request) return
+    message = 'Invalid JSON. Choose a trace summary such as the example below.'
+    const trace = JSON.parse(raw)
+    let report
+    try { report = examine(trace) }
+    catch (error) { message = error.message; throw error }
+    loadTrace('local',trace,report)
+  } catch {
+    if (ticket === request) $('#issue').textContent = 'Trace not opened. ' + message + ' The previous view remains visible.'
+  }
+}
+$('#example').textContent = JSON.stringify(samples.single,null,2)
+selectSample('fresh')
+window.addEventListener('resize',draw)
+</script>
+</body>
+</html>

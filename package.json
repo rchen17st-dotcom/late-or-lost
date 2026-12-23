@@ -1,0 +1,23 @@
+{
+  "name": "late-or-lost",
+  "private": true,
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "type": "module",
+  "dependencies": {
+    "@knolo/box": "0.1.2",
+    "@knolo/cli": "6.2.11",
+    "@knolo/core": "6.2.4",
+    "@knolo/mcp": "0.2.4"
+  },
+  "description": "Check which LiDAR returns a backwards-header filter would discard, then retrieve and verify the relevant Knolo guide.",
+  "scripts": {
+    "test": "node scripts/view.mjs --check && node --test tests/clocks.test.mjs tests/proof.test.mjs && node scripts/late.mjs verify && node scripts/late.mjs replay",
+    "demo": "node scripts/late.mjs inspect cases/fresh.json",
+    "verify": "node scripts/late.mjs verify",
+    "view": "node scripts/view.mjs"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schema": "late-or-lost/trace-1",
+  "clouds": [
+    {
+      "rxNs": 0,
+      "stampNs": -100000000,
+      "firstNs": -96000000,
+      "lastNs": -4000000,
+      "n": 120,
+      "fresh": 120
+    }
+  ]
+}
